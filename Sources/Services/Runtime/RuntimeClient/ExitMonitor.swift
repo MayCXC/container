@@ -81,11 +81,27 @@ public actor ExitMonitor {
         self.runningTasks[id] = Task {
             do {
                 let exitStatus = try await waitingOn()
+                self.finishTracking(id: id)
                 try await onExit(id, exitStatus)
             } catch {
                 self.log?.error("WaitHandler for \(id) threw error \(String(describing: error))")
+                self.finishTracking(id: id)
                 try? await onExit(id, ExitStatus(exitCode: -1))
             }
         }
+    }
+
+    /// Remove work whose wait has returned from the monitor without cancelling
+    /// it. The exit callback runs in the task that waited, so a `stopTracking`
+    /// the callback makes for the same work finds nothing left to cancel, and
+    /// the rest of the callback runs uncancelled. A task `stopTracking` already
+    /// cancelled leaves the entries alone, since they may belong to work
+    /// registered under the same identifier since.
+    private func finishTracking(id: String) {
+        guard !Task.isCancelled else {
+            return
+        }
+        exitCallbacks.removeValue(forKey: id)
+        runningTasks.removeValue(forKey: id)
     }
 }
