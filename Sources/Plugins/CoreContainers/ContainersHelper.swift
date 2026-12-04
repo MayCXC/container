@@ -241,6 +241,7 @@ extension ContainersHelper {
             let service = try PodsService(
                 appRoot: appRootURL,
                 pluginLoader: pluginLoader,
+                logRoot: logRoot,
                 containerSystemConfig: containerSystemConfig,
                 debugHelpers: debug,
                 log: log

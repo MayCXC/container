@@ -25,6 +25,7 @@ import ContainerizationExtras
 import ContainerizationOCI
 import Foundation
 import Logging
+import SystemPackage
 
 /// Manages pods: machines that several containers run inside and share.
 ///
@@ -83,6 +84,11 @@ public actor PodsService {
     private let runtimePlugins: [Plugin]
     private let containerSystemConfig: ContainerSystemConfig
 
+    /// The directory the helpers this service registers write their logs in,
+    /// which its plugin loader hands them, or `nil` when they log to the
+    /// system's log facility.
+    private let logRoot: FilePath?
+
     private let lock: AsyncLock
     private var pods: [String: PodState]
 
@@ -94,6 +100,7 @@ public actor PodsService {
     public init(
         appRoot: URL,
         pluginLoader: PluginLoader,
+        logRoot: FilePath?,
         containerSystemConfig: ContainerSystemConfig,
         debugHelpers: Bool = false,
         log: Logger
@@ -104,6 +111,7 @@ public actor PodsService {
         self.pluginLoader = pluginLoader
         self.runtimePlugins = pluginLoader.findPlugins().filter { $0.hasType(.runtime) }
         self.containerSystemConfig = containerSystemConfig
+        self.logRoot = logRoot
         self.lock = AsyncLock()
         self.launchdDomainString = try ServiceManager.getDomainString()
         self.pods = try Self.loadAtBoot(root: self.podRoot, log: log)
@@ -647,13 +655,27 @@ public actor PodsService {
         // Taking the last container out of a pod that was made for one is what
         // takes that pod away, so the members above may have carried this pod
         // off as they went. A pod already gone is what the caller asked for.
-        guard (try? self._getPodState(id: id)) != nil else {
+        guard let state = try? self._getPodState(id: id) else {
             return
         }
 
         try await self.stop(id: id)
+        // The pod's machine logs under the log root to a file its runtime names
+        // for itself and the pod, and the files rotated out of it carry that
+        // name with a suffix. They go with the pod, as the kubelet takes a
+        // container's logs, rotated ones included, when it removes the
+        // container.
+        // https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/logs/container_log_manager.go
+        let runtimeLog = "\(state.configuration.runtimeHandler)-\(id).log"
+        let logRoot = self.logRoot
         await self.lock.withLock(logMetadata: ["acquirer": "\(#function)", "id": "\(id)"]) { context in
             try? FileManager.default.removeItem(at: await self.path(for: id))
+            if let logRoot {
+                let entries = (try? FileManager.default.contentsOfDirectory(atPath: logRoot.string)) ?? []
+                for entry in entries where entry == runtimeLog || entry.hasPrefix("\(runtimeLog).") {
+                    try? FileManager.default.removeItem(atPath: logRoot.appending(entry).string)
+                }
+            }
             await self.removePodState(id, context: context)
         }
     }
