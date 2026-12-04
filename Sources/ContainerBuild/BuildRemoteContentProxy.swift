@@ -344,10 +344,15 @@ struct BuildRemoteContentProxy: BuildPipelineHandler {
                         }
                     } else {
                         let session = try await local.newIngestSession()
-                        try FileManager.default.moveItem(
-                            at: closed.url,
-                            to: session.ingestDir.appendingPathComponent(expected.validatedDigestEncoding())
-                        )
+                        do {
+                            try FileManager.default.moveItem(
+                                at: closed.url,
+                                to: session.ingestDir.appendingPathComponent(expected.validatedDigestEncoding())
+                            )
+                        } catch {
+                            try? await local.cancelIngestSession(session.id)
+                            throw error
+                        }
                         _ = try await local.completeIngestSession(session.id)
                     }
                     reply["offset"] = String(closed.written)
