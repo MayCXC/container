@@ -378,6 +378,13 @@ let package = Package(
             ],
             path: "Sources/Services/ContainerImagesService/Client"
         ),
+        .testTarget(
+            name: "ContainerImagesServiceTests",
+            dependencies: [
+                .product(name: "Logging", package: "swift-log"),
+                "ContainerImagesService",
+            ]
+        ),
         .executableTarget(
             name: "container-network-vmnet",
             dependencies: [

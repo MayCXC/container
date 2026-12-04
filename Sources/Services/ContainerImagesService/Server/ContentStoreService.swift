@@ -28,6 +28,9 @@ public actor ContentStoreService {
     public init(root: URL, log: Logger) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         self.root = root.appendingPathComponent("content")
+        // An ingest session lives only as long as the service that started it, so
+        // whatever an earlier service left under ingest belongs to no session.
+        try? FileManager.default.removeItem(at: self.root.appendingPathComponent("ingest"))
         self.contentStore = try LocalContentStore(path: self.root)
         self.log = log
     }
