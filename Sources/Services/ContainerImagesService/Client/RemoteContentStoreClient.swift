@@ -103,7 +103,12 @@ public struct RemoteContentStoreClient: ContentStore {
     @discardableResult
     public func ingest(_ body: @Sendable @escaping (URL) async throws -> Void) async throws -> [String] {
         let (id, tempPath) = try await self.newIngestSession()
-        try await body(tempPath)
+        do {
+            try await body(tempPath)
+        } catch {
+            try? await self.cancelIngestSession(id)
+            throw error
+        }
         return try await self.completeIngestSession(id)
     }
 
