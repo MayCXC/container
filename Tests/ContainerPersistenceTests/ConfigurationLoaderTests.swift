@@ -205,6 +205,38 @@ struct ConfigurationLoaderTests {
         #expect(container["cpus"] as? Int == ContainerConfig.defaultCPUs)
     }
 
+    @Test func localBuilderImageWhileBuildsUseTheLocalBuilder() async throws {
+        try await TemporaryStorage.withTempDir { tempDir in
+            let toml = """
+                [build]
+                image = "custom-builder:latest"
+                """
+            let tmpFile = tempDir.appending("test.toml")
+            try Self.writeToml(toml, to: tmpFile)
+
+            let config: ContainerSystemConfig = try await ConfigurationLoader.load(configurationFiles: [tmpFile])
+            #expect(config.build.remote == nil)
+            #expect(config.build.localBuilderImage == "custom-builder:latest")
+        }
+    }
+
+    @Test func noLocalBuilderImageWhileBuildsRideARemoteBuilder() async throws {
+        try await TemporaryStorage.withTempDir { tempDir in
+            let toml = """
+                [build]
+                image = "custom-builder:latest"
+                remote = "ssh://builder@build-host"
+                """
+            let tmpFile = tempDir.appending("test.toml")
+            try Self.writeToml(toml, to: tmpFile)
+
+            let config: ContainerSystemConfig = try await ConfigurationLoader.load(configurationFiles: [tmpFile])
+            #expect(config.build.remote == "ssh://builder@build-host")
+            #expect(config.build.image == "custom-builder:latest")
+            #expect(config.build.localBuilderImage == nil)
+        }
+    }
+
     @Test func customKernelURLWithoutDigestThrows() async throws {
         try await TemporaryStorage.withTempDir { tempDir in
             let toml = """

@@ -39,7 +39,10 @@ public struct Utility {
         return name
     }
 
-    public static func isInfraImage(name: String, builderImage: String, initImage: String) -> Bool {
+    /// Whether `name` is one of the runtime's own images: the init image, and
+    /// the builder image this machine's builds run in, none while they ride a
+    /// remote builder (`BuildConfig.localBuilderImage`).
+    public static func isInfraImage(name: String, builderImage: String?, initImage: String) -> Bool {
         for infraImage in [builderImage, initImage] {
             if name == infraImage {
                 return true

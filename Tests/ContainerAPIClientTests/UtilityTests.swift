@@ -113,6 +113,19 @@ struct UtilityTests {
         #expect(Utility.trimDigest(digest: "sha256:abc") == "abc")
     }
 
+    @Test("The builder and init images are the runtime's own")
+    func testInfraImagesWithLocalBuilder() {
+        #expect(Utility.isInfraImage(name: "builder:1", builderImage: "builder:1", initImage: "vminit:latest"))
+        #expect(Utility.isInfraImage(name: "vminit:latest", builderImage: "builder:1", initImage: "vminit:latest"))
+        #expect(!Utility.isInfraImage(name: "alpine:3", builderImage: "builder:1", initImage: "vminit:latest"))
+    }
+
+    @Test("With builds on a remote builder, only the init image is the runtime's own")
+    func testInfraImagesWithRemoteBuilder() {
+        #expect(!Utility.isInfraImage(name: "builder:1", builderImage: nil, initImage: "vminit:latest"))
+        #expect(Utility.isInfraImage(name: "vminit:latest", builderImage: nil, initImage: "vminit:latest"))
+    }
+
     @Test
     func testPublishPortParser() throws {
         let ports = try Parser.publishPorts([
