@@ -94,6 +94,12 @@ final public class BuildConfig: Codable, Sendable {
     /// tcp address in BUILDKIT_HOST's grammar, unset for the local builder.
     public let remote: String?
 
+    /// The builder image this machine's builds run in: `image` while builds
+    /// use the local builder, none while they ride `remote`.
+    public var localBuilderImage: String? {
+        remote == nil ? image : nil
+    }
+
     public init(
         rosetta: Bool = defaultRosetta,
         cpus: Int = defaultCPUs,

@@ -55,7 +55,7 @@ extension Application {
                 guard
                     !Utility.isInfraImage(
                         name: image.reference,
-                        builderImage: containerSystemConfig.build.image,
+                        builderImage: containerSystemConfig.build.localBuilderImage,
                         initImage: containerSystemConfig.vminit.image
                     )
                 else { continue }

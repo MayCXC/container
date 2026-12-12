@@ -49,7 +49,7 @@ extension Application {
             try Self.validate(quiet: quiet, verbose: verbose)
 
             var images = try await ClientImage.list().filter { img in
-                !Utility.isInfraImage(name: img.reference, builderImage: containerSystemConfig.build.image, initImage: containerSystemConfig.vminit.image)
+                !Utility.isInfraImage(name: img.reference, builderImage: containerSystemConfig.build.localBuilderImage, initImage: containerSystemConfig.vminit.image)
             }
             images.sort { $0.reference < $1.reference }
 
