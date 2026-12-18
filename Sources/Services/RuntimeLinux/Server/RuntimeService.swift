@@ -1649,12 +1649,6 @@ public actor RuntimeService {
             }
         }()
 
-        // One swap area serves the whole pod, which is what makes the pool its
-        // containers reclaim to a shared one.
-        let swapLayer = try config.resources.swapInBytes.map {
-            try bundle.createSwapDevice(size: $0).asMount
-        }
-
         // Give the machine headroom beyond the pod's cgroup limits for the
         // guest kernel, vminitd, and the overhead configured via
         // `config.resources.cpuOverhead`, so what the pod was given is what
@@ -1669,12 +1663,49 @@ public actor RuntimeService {
         // sandbox the driver the sandbox's configuration names.
         // https://github.com/kata-containers/kata-containers/blob/ea7aba03b1d48813cae07413c95ab6bc464b7a5f/src/runtime/pkg/device/manager/manager.go#L55-L67
         let systemConfig: ContainerSystemConfig = try await ConfigurationLoader.load()
+
+        // Remove stale swap files left by a prior pod lifecycle before
+        // bootstrapping a fresh guest.
+        try? FileManager.default.removeItem(at: bundle.containerSwapBlock)
+        DynamicSwapController.cleanStaleFiles(in: bundle.path)
+
+        let supportsDynamicSwap: Bool
+        if #available(macOS 27, *), systemConfig.container.blockDeviceDriver == .virtioSCSI {
+            supportsDynamicSwap = true
+        } else {
+            supportsDynamicSwap = false
+        }
+
+        // One shared swap pool serves the whole pod. Machines with runtime
+        // block hotplug (virtio-scsi on macOS 27+) hotplug and retire quantized
+        // sparse swap files on demand so SwapCached and fragmented clusters do
+        // not retain host disk blocks after pressure subsides; virtio-blk
+        // machines fall back to a single boot-attached sparse swap device.
+        let swapLayer: Containerization.Mount?
+        let dynamicSwap: DynamicSwapConfiguration?
+        if let swapSize = config.resources.swapInBytes, swapSize > 0 {
+            if supportsDynamicSwap {
+                swapLayer = nil
+                dynamicSwap = DynamicSwapConfiguration(
+                    directory: bundle.path,
+                    policy: DynamicSwapPolicy(maxSwapSize: swapSize)
+                )
+            } else {
+                swapLayer = try bundle.createSwapDevice(size: swapSize).asMount
+                dynamicSwap = nil
+            }
+        } else {
+            swapLayer = nil
+            dynamicSwap = nil
+        }
+
         let pod = try LinuxPod(config.id, vmm: vmm, vm: machine, logger: self.log) { podConfig in
-            // Hold the machine at what its guest needs plus a buffer and give
-            // the rest back to the host. Every workload the runtime boots is a
-            // pod, the builder included, so this one setting covers all of them.
-            podConfig.memoryBalloonPolicy = MemoryBalloonPolicy()
+            // Memory returns to the host through the virtio balloon's
+            // host-page-order free page reporting together with guest cold
+            // cache, reclaimable slab, and compaction management rather than
+            // active balloon inflation against Committed_AS.
             podConfig.swapLayer = swapLayer
+            podConfig.dynamicSwap = dynamicSwap
             podConfig.interfaces = interfaces
             podConfig.virtualization = config.virtualization
             podConfig.shareProcessNamespace = config.shareProcessNamespace
